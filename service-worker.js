@@ -1,111 +1,279 @@
-const CACHE_NAME = "inventory-pwa-v3";
 
-const STATIC_FILES = [
-  "./",
-  "./index.html",
-  "./app.js",
-  "./style.css",
-  "./manifest.json"
+"use strict";
+
+const CACHE_NAME = "inventory-pwa-v5";
+
+const APP_FILES = [
+    "./",
+    "./index.html",
+    "./app.js",
+    "./manifest.json"
 ];
 
-// =====================
-// INSTALL EVENT
-// =====================
+
+// =====================================================
+// INSTALL
+// =====================================================
+
 self.addEventListener("install", event => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then(cache => {
-      return cache.addAll(STATIC_FILES);
-    })
-  );
 
-  // Force immediate activation
-  self.skipWaiting();
-});
+    event.waitUntil(
 
-// =====================
-// ACTIVATE EVENT
-// =====================
-self.addEventListener("activate", event => {
-  event.waitUntil(
-    caches.keys().then(keys => {
-      return Promise.all(
-        keys.map(key => {
-          if (key !== CACHE_NAME) {
-            return caches.delete(key);
-          }
+        caches.open(CACHE_NAME).then(async cache => {
+
+            await cache.addAll(APP_FILES);
+
         })
-      );
-    })
-  );
 
-  // Take control immediately
-  self.clients.claim();
+    );
+
+    self.skipWaiting();
+
 });
 
-// =====================
-// FETCH EVENT
-// =====================
+
+// =====================================================
+// ACTIVATE
+// =====================================================
+
+self.addEventListener("activate", event => {
+
+    event.waitUntil(
+
+        caches.keys().then(async keys => {
+
+            await Promise.all(
+
+                keys.map(async key => {
+
+                    if (
+                        key.startsWith("inventory-pwa-") &&
+                        key !== CACHE_NAME
+                    ) {
+
+                        await caches.delete(key);
+                    }
+
+                })
+
+            );
+
+        })
+
+    );
+
+    self.clients.claim();
+
+});
+
+
+// =====================================================
+// NETWORK FIRST
+// =====================================================
+
+async function networkFirst(request, fallbackUrl) {
+
+    const cache = await caches.open(CACHE_NAME);
+
+    try {
+
+        const response = await fetch(request);
+
+        if (response.ok) {
+
+            await cache.put(
+                request,
+                response.clone()
+            );
+
+        }
+
+        return response;
+
+    } catch (error) {
+
+        const cached = await caches.match(request);
+
+        if (cached) {
+
+            return cached;
+        }
+
+        if (fallbackUrl) {
+
+            const fallback = await caches.match(
+                fallbackUrl
+            );
+
+            if (fallback) {
+
+                return fallback;
+            }
+        }
+
+        return new Response(
+            "Application resource unavailable offline.",
+            {
+                status: 503,
+                headers: {
+                    "Content-Type": "text/plain"
+                }
+            }
+        );
+
+    }
+
+}
+
+
+// =====================================================
+// CACHE FIRST
+// =====================================================
+
+async function cacheFirst(request) {
+
+    const cached = await caches.match(request);
+
+    if (cached) {
+
+        return cached;
+    }
+
+    try {
+
+        const response = await fetch(request);
+
+        if (
+            response.ok ||
+            response.type === "opaque"
+        ) {
+
+            const cache = await caches.open(CACHE_NAME);
+
+            await cache.put(
+                request,
+                response.clone()
+            );
+
+        }
+
+        return response;
+
+    } catch (error) {
+
+        return new Response(
+            "Resource unavailable offline.",
+            {
+                status: 503,
+                headers: {
+                    "Content-Type": "text/plain"
+                }
+            }
+        );
+
+    }
+
+}
+
+
+// =====================================================
+// FETCH
+// =====================================================
+
 self.addEventListener("fetch", event => {
 
-  const request = event.request;
+    const request = event.request;
 
-  // =====================
-  // 1. NAVIGATION REQUEST (Fix offline 404)
-  // =====================
-  if (request.mode === "navigate") {
-    event.respondWith(
-      fetch(request).catch(() => caches.match("index.html"))
-    );
-    return;
-  }
+    const url = new URL(request.url);
 
-  // =====================
-  // 2. SUPABASE API (Always network)
-  // =====================
-  if (request.url.includes("/rest/v1/")) {
-    event.respondWith(
-      fetch(request).catch(() => {
-        return new Response(
-          JSON.stringify({ error: "Offline - no network connection" }),
-          {
-            headers: { "Content-Type": "application/json" }
-          }
+
+    // Only GET requests are cached.
+
+    if (request.method !== "GET") {
+
+        return;
+    }
+
+
+    // Supabase must always use network.
+    // Local searches do not make Supabase requests.
+
+    if (
+        url.hostname.endsWith(".supabase.co")
+    ) {
+
+        return;
+    }
+
+
+    // PAGE NAVIGATION
+
+    if (request.mode === "navigate") {
+
+        const appUrl = new URL(
+            "./index.html",
+            self.registration.scope
+        ).href;
+
+        event.respondWith(
+
+            networkFirst(
+                request,
+                appUrl
+            )
+
         );
-      })
-    );
-    return;
-  }
 
-  // =====================
-  // 3. STATIC FILES (Cache First Strategy)
-  // =====================
-  const isStatic =
-    request.destination === "script" ||
-    request.destination === "style" ||
-    request.destination === "document" ||
-    request.destination === "image";
+        return;
+    }
 
-  if (isStatic) {
-    event.respondWith(
-      caches.match(request).then(cached => {
-        return (
-          cached ||
-          fetch(request).then(networkResponse => {
-            return caches.open(CACHE_NAME).then(cache => {
-              cache.put(request, networkResponse.clone());
-              return networkResponse;
-            });
-          })
+
+    // EXTERNAL LIBRARIES
+    // Includes ZXing from unpkg.com.
+
+    if (url.origin !== self.location.origin) {
+
+        if (
+            request.destination === "script" ||
+            request.destination === "style" ||
+            request.destination === "image"
+        ) {
+
+            event.respondWith(
+                cacheFirst(request)
+            );
+
+        }
+
+        return;
+    }
+
+
+    // LOCAL APPLICATION FILES
+
+    if (
+        request.destination === "script" ||
+        request.destination === "style" ||
+        request.destination === "image" ||
+        request.destination === "manifest"
+    ) {
+
+        event.respondWith(
+
+            networkFirst(request)
+
         );
-      })
-    );
-    return;
-  }
 
-  // =====================
-  // 4. DEFAULT FALLBACK
-  // =====================
-  event.respondWith(
-    fetch(request).catch(() => caches.match(request))
-  );
+        return;
+    }
+
+
+    // OTHER REQUESTS
+
+    event.respondWith(
+
+        networkFirst(request)
+
+    );
+
 });
