@@ -11,17 +11,18 @@ console.log("Inventory PWA Loaded");
 const SUPABASE_URL =
     "https://ibmwrbpucbbflnxopfwm.supabase.co";
 
-const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlibXdyYnB1Y2JiZmxueG9wZndtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2NjczNjgsImV4cCI6MjA5ODI0MzM2OH0.hAf6u1Vb8Z45jC2kCLHI3pZvDk2GMNBWY6mfwcCbUts";
+const SUPABASE_KEY =
+    "sb_publishable_-p67JfzM9k0naK6eKsE8Jw_j8-dsJ5o";
+
+
 // =====================================================
 // 2. DATABASE CONFIGURATION
 // =====================================================
 
 const DB_NAME = "InventoryDB";
-
 const DB_VERSION = 2;
 
 const PAGE_SIZE = 500;
-
 const MAX_SEARCH_RESULTS = 100;
 
 
@@ -30,18 +31,29 @@ const MAX_SEARCH_RESULTS = 100;
 // =====================================================
 
 let db = null;
-
 let codeReader = null;
 
 let appAuthorized = false;
-
 let syncRunning = false;
-
 let scanHandled = false;
 
 
 // =====================================================
-// 4. DEVICE ID
+// 4. SUPABASE HEADERS
+// =====================================================
+
+function getSupabaseHeaders(extraHeaders = {}) {
+
+    return {
+        apikey: SUPABASE_KEY,
+        ...extraHeaders
+    };
+
+}
+
+
+// =====================================================
+// 5. DEVICE ID
 // =====================================================
 
 function getDeviceId() {
@@ -50,9 +62,12 @@ function getDeviceId() {
 
     if (!id) {
 
-        if (crypto.randomUUID) {
+        if (
+            window.crypto &&
+            typeof window.crypto.randomUUID === "function"
+        ) {
 
-            id = crypto.randomUUID();
+            id = window.crypto.randomUUID();
 
         } else {
 
@@ -63,17 +78,20 @@ function getDeviceId() {
             id = Array.from(bytes)
                 .map(b => b.toString(16).padStart(2, "0"))
                 .join("");
+
         }
 
         localStorage.setItem("device_id", id);
+
     }
 
     return id;
+
 }
 
 
 // =====================================================
-// 5. DEVICE AUTHORIZATION
+// 6. DEVICE AUTHORIZATION
 // =====================================================
 
 async function checkDeviceAuthorization() {
@@ -87,40 +105,42 @@ async function checkDeviceAuthorization() {
         `?device_id=eq.${encodeURIComponent(deviceId)}` +
         `&select=device_id,allowed`;
 
+
+    // ---------------------------------------------
+    // CHECK EXISTING DEVICE
+    // ---------------------------------------------
+
     const response = await fetch(checkUrl, {
 
         method: "GET",
 
-        headers: {
-
-            apikey: SUPABASE_KEY,
-
-            Authorization: "Bearer " + SUPABASE_KEY
-
-        }
+        headers: getSupabaseHeaders()
 
     });
 
+
     if (!response.ok) {
 
-    const errorText = await response.text();
+        const errorText = await response.text();
 
-    console.error(
-        "Supabase Authorization Error:",
-        response.status,
-        errorText
-    );
+        console.error(
+            "Supabase Authorization Error:",
+            response.status,
+            errorText
+        );
 
-    throw new Error(
-        `Authorization failed (${response.status}): ${errorText}`
-    );
-}
+        throw new Error(
+            `Authorization failed (${response.status}): ${errorText}`
+        );
+
+    }
+
 
     const data = await response.json();
 
 
     // ---------------------------------------------
-    // NEW DEVICE REGISTRATION
+    // REGISTER NEW DEVICE
     // ---------------------------------------------
 
     if (!data || data.length === 0) {
@@ -131,17 +151,13 @@ async function checkDeviceAuthorization() {
 
                 method: "POST",
 
-                headers: {
-
-                    apikey: SUPABASE_KEY,
-
-                    Authorization: "Bearer " + SUPABASE_KEY,
+                headers: getSupabaseHeaders({
 
                     "Content-Type": "application/json",
 
                     Prefer: "return=representation"
 
-                },
+                }),
 
                 body: JSON.stringify({
 
@@ -156,17 +172,33 @@ async function checkDeviceAuthorization() {
             }
         );
 
+
         if (!insertResponse.ok) {
 
-            throw new Error("Device registration failed.");
+            const errorText = await insertResponse.text();
+
+            console.error(
+                "Device Registration Error:",
+                insertResponse.status,
+                errorText
+            );
+
+            throw new Error(
+                `Device registration failed (${insertResponse.status}): ${errorText}`
+            );
+
         }
+
 
         localStorage.setItem(
             "device_authorized",
             "true"
         );
 
+        console.log("New device registered successfully.");
+
         return true;
+
     }
 
 
@@ -185,20 +217,28 @@ async function checkDeviceAuthorization() {
         error.code = "DEVICE_BLOCKED";
 
         throw error;
+
     }
 
+
+    // ---------------------------------------------
+    // AUTHORIZED DEVICE
+    // ---------------------------------------------
 
     localStorage.setItem(
         "device_authorized",
         "true"
     );
 
+    console.log("Device authorization successful.");
+
     return true;
+
 }
 
 
 // =====================================================
-// 6. APPLICATION INITIALIZATION
+// 7. APPLICATION INITIALIZATION
 // =====================================================
 
 window.addEventListener("load", async function () {
@@ -208,7 +248,7 @@ window.addEventListener("load", async function () {
 
 
     // ---------------------------------------------
-    // AUTHORIZATION
+    // DEVICE AUTHORIZATION
     // ---------------------------------------------
 
     if (navigator.onLine) {
@@ -226,12 +266,15 @@ window.addEventListener("load", async function () {
                 error.message
             );
 
+
             if (error.code === "DEVICE_BLOCKED") {
 
                 showAccessDenied();
 
                 return;
+
             }
+
 
             if (!previouslyAuthorized) {
 
@@ -239,12 +282,19 @@ window.addEventListener("load", async function () {
                     "Internet connection required for first-time authorization.";
 
                 return;
+
             }
+
 
             // Previously authorized device:
             // Allow offline operation.
 
             appAuthorized = true;
+
+            console.log(
+                "Using previously authorized offline access."
+            );
+
         }
 
     } else {
@@ -255,14 +305,20 @@ window.addEventListener("load", async function () {
                 "Connect to internet for first-time device authorization.";
 
             return;
+
         }
 
         appAuthorized = true;
+
+        console.log(
+            "Offline mode: previously authorized device."
+        );
+
     }
 
 
     // ---------------------------------------------
-    // INITIALIZE DATABASE
+    // INITIALIZE INDEXEDDB
     // ---------------------------------------------
 
     try {
@@ -280,15 +336,23 @@ window.addEventListener("load", async function () {
             error
         );
 
-        document.getElementById("offlineInfo").textContent =
-            "Local database initialization failed.";
+        const element =
+            document.getElementById("offlineInfo");
+
+        if (element) {
+
+            element.textContent =
+                "Local database initialization failed.";
+
+        }
+
     }
 
 });
 
 
 // =====================================================
-// 7. ACCESS DENIED
+// 8. ACCESS DENIED
 // =====================================================
 
 function showAccessDenied() {
@@ -305,11 +369,12 @@ function showAccessDenied() {
         "text-align:center;margin-top:50%;color:white;";
 
     document.body.appendChild(message);
+
 }
 
 
 // =====================================================
-// 8. INDEXEDDB INITIALIZATION
+// 9. INDEXEDDB INITIALIZATION
 // =====================================================
 
 function initDB() {
@@ -327,7 +392,9 @@ function initDB() {
             const database = event.target.result;
 
 
-            // PRODUCT STORE
+            // -------------------------------------
+            // PRODUCTS STORE
+            // -------------------------------------
 
             if (
                 !database.objectStoreNames.contains("products")
@@ -348,10 +415,13 @@ function initDB() {
                         unique: false
                     }
                 );
+
             }
 
 
+            // -------------------------------------
             // SETTINGS STORE
+            // -------------------------------------
 
             if (
                 !database.objectStoreNames.contains("settings")
@@ -363,6 +433,7 @@ function initDB() {
                         keyPath: "key"
                     }
                 );
+
             }
 
         };
@@ -377,15 +448,22 @@ function initDB() {
                 db.close();
 
                 db = null;
+
+                console.warn(
+                    "Database closed because another tab requested an upgrade."
+                );
+
             };
 
             resolve(db);
+
         };
 
 
         request.onerror = function () {
 
             reject(request.error);
+
         };
 
 
@@ -394,19 +472,32 @@ function initDB() {
             console.warn(
                 "Database upgrade blocked by another open tab."
             );
+
         };
 
     });
+
 }
 
 
 // =====================================================
-// 9. SAVE PRODUCTS INTO INDEXEDDB
+// 10. SAVE PRODUCTS INTO INDEXEDDB
 // =====================================================
 
 function saveProducts(products) {
 
     return new Promise((resolve, reject) => {
+
+        if (!db) {
+
+            reject(
+                new Error("IndexedDB is not initialized.")
+            );
+
+            return;
+
+        }
+
 
         const tx = db.transaction(
             "products",
@@ -415,16 +506,23 @@ function saveProducts(products) {
 
         const store = tx.objectStore("products");
 
+        let validationFailed = false;
+
 
         tx.oncomplete = function () {
 
             resolve();
+
         };
 
 
         tx.onerror = function () {
 
-            reject(tx.error);
+            reject(
+                tx.error ||
+                new Error("Product database transaction failed.")
+            );
+
         };
 
 
@@ -432,8 +530,9 @@ function saveProducts(products) {
 
             reject(
                 tx.error ||
-                new Error("Database transaction aborted.")
+                new Error("Product database transaction aborted.")
             );
+
         };
 
 
@@ -445,13 +544,12 @@ function saveProducts(products) {
                 String(product.barcode).trim() === ""
             ) {
 
+                validationFailed = true;
+
                 tx.abort();
 
-                reject(
-                    new Error("Product barcode is empty.")
-                );
+                break;
 
-                return;
             }
 
 
@@ -472,14 +570,16 @@ function saveProducts(products) {
 
 
             store.put(item);
+
         }
 
     });
+
 }
 
 
 // =====================================================
-// 10. MANUAL PRODUCT DOWNLOAD / SYNC
+// 11. MANUAL PRODUCT DOWNLOAD / SYNC
 // =====================================================
 
 async function downloadOfflineData() {
@@ -489,21 +589,29 @@ async function downloadOfflineData() {
         alert("Device is not authorized.");
 
         return;
+
     }
+
 
     if (!db) {
 
         alert("Local database is not ready.");
 
         return;
+
     }
+
 
     if (!navigator.onLine) {
 
-        alert("Internet connection required for synchronization.");
+        alert(
+            "Internet connection required for synchronization."
+        );
 
         return;
+
     }
+
 
     if (syncRunning) return;
 
@@ -515,12 +623,22 @@ async function downloadOfflineData() {
         'button[onclick="downloadOfflineData()"]'
     );
 
-    const status = document.getElementById("syncStatus");
+    const status =
+        document.getElementById("syncStatus");
 
 
     if (button) {
 
         button.disabled = true;
+
+    }
+
+
+    if (status) {
+
+        status.textContent =
+            "Starting synchronization...";
+
     }
 
 
@@ -531,14 +649,19 @@ async function downloadOfflineData() {
 
     try {
 
+        // -----------------------------------------
+        // VERIFY DEVICE AUTHORIZATION
+        // -----------------------------------------
+
         status.textContent =
             "Checking device authorization...";
 
-
-        // Verify that device is still approved.
-
         await checkDeviceAuthorization();
 
+
+        // -----------------------------------------
+        // CONNECT TO SUPABASE
+        // -----------------------------------------
 
         status.textContent =
             "Connecting to Supabase...";
@@ -548,7 +671,7 @@ async function downloadOfflineData() {
 
 
         // -----------------------------------------
-        // PAGINATED DOWNLOAD
+        // PAGINATED PRODUCT DOWNLOAD
         // -----------------------------------------
 
         while (true) {
@@ -574,12 +697,7 @@ async function downloadOfflineData() {
 
                 method: "GET",
 
-                headers: {
-
-                    apikey: SUPABASE_KEY,
-
-                    Authorization:
-                        "Bearer " + SUPABASE_KEY,
+                headers: getSupabaseHeaders({
 
                     "Range-Unit": "items",
 
@@ -588,20 +706,29 @@ async function downloadOfflineData() {
 
                     Prefer: "count=exact"
 
-                }
+                })
 
             });
 
+
+            // -------------------------------------
+            // CHECK RESPONSE
+            // -------------------------------------
 
             if (!response.ok) {
 
                 const errorText = await response.text();
 
-                throw new Error(errorText);
+                throw new Error(
+                    `Product download failed (${response.status}): ${errorText}`
+                );
+
             }
 
 
-            // Read total record count from Supabase.
+            // -------------------------------------
+            // READ TOTAL RECORD COUNT
+            // -------------------------------------
 
             const contentRange =
                 response.headers.get("Content-Range");
@@ -615,20 +742,28 @@ async function downloadOfflineData() {
                 if (match) {
 
                     expectedTotal = Number(match[1]);
+
                 }
+
             }
 
 
             const products = await response.json();
 
 
-            if (!products || products.length === 0) {
+            if (
+                !Array.isArray(products) ||
+                products.length === 0
+            ) {
 
                 break;
+
             }
 
 
-            // Save current page before requesting next page.
+            // -------------------------------------
+            // SAVE CURRENT PAGE
+            // -------------------------------------
 
             await saveProducts(products);
 
@@ -642,19 +777,26 @@ async function downloadOfflineData() {
             // UPDATE PROGRESS
             // -------------------------------------
 
-            if (expectedTotal !== null) {
+            if (status) {
 
-                status.textContent =
-                    `Downloading: ${totalDownloaded.toLocaleString()} / ${expectedTotal.toLocaleString()}`;
+                if (expectedTotal !== null) {
 
-            } else {
+                    status.textContent =
+                        `Downloading: ${totalDownloaded.toLocaleString()} / ${expectedTotal.toLocaleString()}`;
 
-                status.textContent =
-                    `Downloaded: ${totalDownloaded.toLocaleString()} products`;
+                } else {
+
+                    status.textContent =
+                        `Downloaded: ${totalDownloaded.toLocaleString()} products`;
+
+                }
+
             }
 
 
-            // Stop after all records.
+            // -------------------------------------
+            // STOP WHEN ALL RECORDS ARE DOWNLOADED
+            // -------------------------------------
 
             if (
                 expectedTotal !== null &&
@@ -662,10 +804,13 @@ async function downloadOfflineData() {
             ) {
 
                 break;
+
             }
 
 
-            // Fallback when server does not return total.
+            // -------------------------------------
+            // FALLBACK IF TOTAL COUNT IS UNAVAILABLE
+            // -------------------------------------
 
             if (
                 expectedTotal === null &&
@@ -673,13 +818,14 @@ async function downloadOfflineData() {
             ) {
 
                 break;
+
             }
 
         }
 
 
         // -----------------------------------------
-        // SAVE SYNC INFORMATION
+        // SAVE SYNCHRONIZATION INFORMATION
         // -----------------------------------------
 
         await saveSetting(
@@ -694,11 +840,26 @@ async function downloadOfflineData() {
         );
 
 
-        status.textContent =
-            `✔ Synchronization completed: ${totalDownloaded.toLocaleString()} products`;
+        // -----------------------------------------
+        // SYNCHRONIZATION COMPLETED
+        // -----------------------------------------
+
+        if (status) {
+
+            status.textContent =
+                `✔ Synchronization completed: ${totalDownloaded.toLocaleString()} products`;
+
+        }
 
 
         await updateOfflineInfo();
+
+
+        console.log(
+            "Synchronization completed:",
+            totalDownloaded,
+            "products"
+        );
 
 
     } catch (error) {
@@ -713,14 +874,23 @@ async function downloadOfflineData() {
 
             showAccessDenied();
 
-            status.textContent = "Access Denied";
+            if (status) {
+
+                status.textContent = "Access Denied";
+
+            }
 
             return;
+
         }
 
 
-        status.textContent =
-            "❌ Sync failed: " + error.message;
+        if (status) {
+
+            status.textContent =
+                "❌ Sync failed: " + error.message;
+
+        }
 
 
         alert(
@@ -729,7 +899,6 @@ async function downloadOfflineData() {
             "\n\nPreviously downloaded products are preserved."
         );
 
-
     } finally {
 
         syncRunning = false;
@@ -737,19 +906,32 @@ async function downloadOfflineData() {
         if (button) {
 
             button.disabled = false;
+
         }
+
     }
 
 }
 
 
 // =====================================================
-// 11. SAVE SETTINGS
+// 12. SAVE SETTINGS
 // =====================================================
 
 function saveSetting(key, value) {
 
     return new Promise((resolve, reject) => {
+
+        if (!db) {
+
+            reject(
+                new Error("IndexedDB is not initialized.")
+            );
+
+            return;
+
+        }
+
 
         const tx = db.transaction(
             "settings",
@@ -768,21 +950,55 @@ function saveSetting(key, value) {
         });
 
 
-        tx.oncomplete = resolve;
+        tx.oncomplete = function () {
 
-        tx.onerror = () => reject(tx.error);
+            resolve();
+
+        };
+
+
+        tx.onerror = function () {
+
+            reject(
+                tx.error ||
+                new Error("Failed to save setting.")
+            );
+
+        };
+
+
+        tx.onabort = function () {
+
+            reject(
+                tx.error ||
+                new Error("Settings transaction aborted.")
+            );
+
+        };
 
     });
+
 }
 
 
 // =====================================================
-// 12. GET SETTINGS
+// 13. GET SETTINGS
 // =====================================================
 
 function getSetting(key) {
 
     return new Promise((resolve, reject) => {
+
+        if (!db) {
+
+            reject(
+                new Error("IndexedDB is not initialized.")
+            );
+
+            return;
+
+        }
+
 
         const tx = db.transaction(
             "settings",
@@ -800,20 +1016,23 @@ function getSetting(key) {
                     ? request.result.value
                     : null
             );
+
         };
 
 
         request.onerror = function () {
 
             reject(request.error);
+
         };
 
     });
+
 }
 
 
 // =====================================================
-// 13. UPDATE LOCAL DATABASE INFORMATION
+// 14. UPDATE LOCAL DATABASE INFORMATION
 // =====================================================
 
 async function updateOfflineInfo() {
@@ -823,6 +1042,9 @@ async function updateOfflineInfo() {
 
     const element =
         document.getElementById("offlineInfo");
+
+
+    if (!element) return;
 
 
     const count = await new Promise((resolve, reject) => {
@@ -836,15 +1058,17 @@ async function updateOfflineInfo() {
             tx.objectStore("products").count();
 
 
-        request.onsuccess = () => {
+        request.onsuccess = function () {
 
             resolve(request.result);
+
         };
 
 
-        request.onerror = () => {
+        request.onerror = function () {
 
             reject(request.error);
+
         };
 
     });
@@ -865,7 +1089,7 @@ async function updateOfflineInfo() {
 
 
 // =====================================================
-// 14. BARCODE SEARCH - LOCAL DATABASE ONLY
+// 15. BARCODE SEARCH - LOCAL DATABASE ONLY
 // =====================================================
 
 async function searchByBarcode() {
@@ -875,6 +1099,7 @@ async function searchByBarcode() {
         alert("Database not ready.");
 
         return;
+
     }
 
 
@@ -893,7 +1118,6 @@ async function searchByBarcode() {
 
     const store = tx.objectStore("products");
 
-
     const request = store.get(barcode);
 
 
@@ -904,6 +1128,7 @@ async function searchByBarcode() {
         showResults(
             product ? [product] : []
         );
+
     };
 
 
@@ -912,13 +1137,14 @@ async function searchByBarcode() {
         console.error(request.error);
 
         alert("Barcode search failed.");
+
     };
 
 }
 
 
 // =====================================================
-// 15. KEYWORD SEARCH - LOCAL DATABASE ONLY
+// 16. KEYWORD SEARCH - LOCAL DATABASE ONLY
 // =====================================================
 
 async function searchByKeyword() {
@@ -928,6 +1154,7 @@ async function searchByKeyword() {
         alert("Database not ready.");
 
         return;
+
     }
 
 
@@ -947,7 +1174,6 @@ async function searchByKeyword() {
 
     const store = tx.objectStore("products");
 
-
     const request = store.openCursor();
 
 
@@ -964,6 +1190,7 @@ async function searchByKeyword() {
             showResults(results);
 
             return;
+
         }
 
 
@@ -978,6 +1205,7 @@ async function searchByKeyword() {
         ) {
 
             results.push(product);
+
         }
 
 
@@ -988,10 +1216,12 @@ async function searchByKeyword() {
             showResults(results);
 
             return;
+
         }
 
 
         cursor.continue();
+
     };
 
 
@@ -1000,13 +1230,14 @@ async function searchByKeyword() {
         console.error(request.error);
 
         alert("Keyword search failed.");
+
     };
 
 }
 
 
 // =====================================================
-// 16. DATE FORMAT
+// 17. DATE FORMAT
 // =====================================================
 
 function formatDate(value) {
@@ -1020,6 +1251,7 @@ function formatDate(value) {
     if (isNaN(date.getTime())) {
 
         return "-";
+
     }
 
 
@@ -1040,12 +1272,14 @@ function formatDate(value) {
 
 
 // =====================================================
-// 17. DISPLAY SEARCH RESULTS
+// 18. DISPLAY SEARCH RESULTS
 // =====================================================
 
 function showResults(data) {
 
     const div = document.getElementById("results");
+
+    if (!div) return;
 
     div.replaceChildren();
 
@@ -1059,6 +1293,7 @@ function showResults(data) {
         div.appendChild(message);
 
         return;
+
     }
 
 
@@ -1069,7 +1304,9 @@ function showResults(data) {
         card.className = "product";
 
 
+        // -----------------------------------------
         // BARCODE
+        // -----------------------------------------
 
         const barcode = document.createElement("div");
 
@@ -1080,7 +1317,9 @@ function showResults(data) {
             product.barcode || "";
 
 
+        // -----------------------------------------
         // DESCRIPTION
+        // -----------------------------------------
 
         const description = document.createElement("div");
 
@@ -1091,12 +1330,16 @@ function showResults(data) {
             product.description || "";
 
 
+        // -----------------------------------------
         // SEPARATOR
+        // -----------------------------------------
 
         const hr = document.createElement("hr");
 
 
+        // -----------------------------------------
         // QUANTITY
+        // -----------------------------------------
 
         const quantity = Number(
             product.qty_on_hand || 0
@@ -1134,7 +1377,9 @@ function showResults(data) {
         );
 
 
+        // -----------------------------------------
         // LATEST PURCHASE
+        // -----------------------------------------
 
         const dateRow = document.createElement("div");
 
@@ -1155,7 +1400,9 @@ function showResults(data) {
         );
 
 
+        // -----------------------------------------
         // ADD CARD CONTENT
+        // -----------------------------------------
 
         card.append(
             barcode,
@@ -1174,7 +1421,7 @@ function showResults(data) {
 
 
 // =====================================================
-// 18. OPEN CAMERA SCANNER
+// 19. OPEN CAMERA SCANNER
 // =====================================================
 
 async function openScanner() {
@@ -1184,6 +1431,10 @@ async function openScanner() {
         scanHandled = false;
 
 
+        // -----------------------------------------
+        // CHECK ZXING LIBRARY
+        // -----------------------------------------
+
         if (!window.ZXing) {
 
             alert(
@@ -1192,17 +1443,25 @@ async function openScanner() {
             );
 
             return;
+
         }
 
 
-        if (!navigator.mediaDevices ||
-            !navigator.mediaDevices.getUserMedia) {
+        // -----------------------------------------
+        // CHECK CAMERA SUPPORT
+        // -----------------------------------------
+
+        if (
+            !navigator.mediaDevices ||
+            !navigator.mediaDevices.getUserMedia
+        ) {
 
             alert(
                 "Camera requires HTTPS and browser camera support."
             );
 
             return;
+
         }
 
 
@@ -1210,6 +1469,10 @@ async function openScanner() {
             "scannerContainer"
         ).style.display = "block";
 
+
+        // -----------------------------------------
+        // INITIALIZE ZXING
+        // -----------------------------------------
 
         codeReader =
             new ZXing.BrowserMultiFormatReader();
@@ -1226,8 +1489,13 @@ async function openScanner() {
             closeScanner();
 
             return;
+
         }
 
+
+        // -----------------------------------------
+        // FIND BACK CAMERA
+        // -----------------------------------------
 
         const back = devices.find(device => {
 
@@ -1246,6 +1514,10 @@ async function openScanner() {
         const deviceId =
             back ? back.deviceId : devices[0].deviceId;
 
+
+        // -----------------------------------------
+        // START SCANNING
+        // -----------------------------------------
 
         codeReader.decodeFromVideoDevice(
 
@@ -1268,6 +1540,7 @@ async function openScanner() {
                     closeScanner();
 
                     searchByBarcode();
+
                 }
 
             }
@@ -1276,20 +1549,24 @@ async function openScanner() {
 
     } catch (error) {
 
-        console.error("Camera error:", error);
+        console.error(
+            "Camera error:",
+            error
+        );
 
         alert(
             "Camera error: " + error.message
         );
 
         closeScanner();
+
     }
 
 }
 
 
 // =====================================================
-// 19. CLOSE CAMERA SCANNER
+// 20. CLOSE CAMERA SCANNER
 // =====================================================
 
 function closeScanner() {
@@ -1299,6 +1576,7 @@ function closeScanner() {
         codeReader.reset();
 
         codeReader = null;
+
     }
 
 
@@ -1309,6 +1587,7 @@ function closeScanner() {
     if (scanner) {
 
         scanner.style.display = "none";
+
     }
 
 }
