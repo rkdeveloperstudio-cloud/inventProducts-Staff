@@ -9,10 +9,10 @@ console.log("Inventory PWA Loaded");
 // =====================================================
 
 const SUPABASE_URL =
-    "https://ibmwrbpucbbflnxopfwm.supabase.co";
+    "https://zswoqjzlmudgjbwiczgd.supabase.co";
 
 const SUPABASE_KEY =
-    "sb_publishable_-p67JfzM9k0naK6eKsE8Jw_j8-dsJ5o";
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inpzd29xanpsbXVkZ2pid2ljemdkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkzMDY5MzcsImV4cCI6MjEwNDg4MjkzN30.bT28_Y1RuEfkdhmN_kmA5ZXi_a9i-fKkT1iOYglhLUk";
 
 
 // =====================================================
