@@ -13,6 +13,7 @@ const SUPABASE_URL =
 
 const SUPABASE_KEY =
     "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXAiLCJyZWYiOiJpYm13cmJwdWN iYmJmbG54b3Bmd20iLCJyb2xlIjoiYW5vbiIsImlhdCI6MTc4MjY2NzM2OCwiZXhwIjoyMDk4MjQzMzY4fQ.hAf6u1Vb8Z45jC2kCLHI3pZvDk2GMNBWY6mfwcCbUts";
+
 // =====================================================
 // 2. DATABASE CONFIGURATION
 // =====================================================
