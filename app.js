@@ -12,7 +12,7 @@ const SUPABASE_URL =
     "https://zswoqjzlmudgjbwiczgd.supabase.co";
 
 const SUPABASE_KEY =
-    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inpzd29xanpsbXVkZ2pid2ljemdkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkzMDY5MzcsImV4cCI6MjEwNDg4MjkzN30.bT28_Y1RuEfkdhmN_kmA5ZXi_a9i-fKkT1iOYglhLUk";
+    "PASTE_YOUR_ANON_JWT_KEY_HERE";
 
 
 // =====================================================
@@ -39,14 +39,19 @@ let scanHandled = false;
 
 
 // =====================================================
-// 4. SUPABASE HEADERS
+// 4. SUPABASE REQUEST HEADERS
 // =====================================================
 
 function getSupabaseHeaders(extraHeaders = {}) {
 
     return {
+
         apikey: SUPABASE_KEY,
+
+        Authorization: "Bearer " + SUPABASE_KEY,
+
         ...extraHeaders
+
     };
 
 }
@@ -506,8 +511,6 @@ function saveProducts(products) {
 
         const store = tx.objectStore("products");
 
-        let validationFailed = false;
-
 
         tx.oncomplete = function () {
 
@@ -544,11 +547,13 @@ function saveProducts(products) {
                 String(product.barcode).trim() === ""
             ) {
 
-                validationFailed = true;
-
                 tx.abort();
 
-                break;
+                reject(
+                    new Error("Product barcode is empty.")
+                );
+
+                return;
 
             }
 
@@ -634,14 +639,6 @@ async function downloadOfflineData() {
     }
 
 
-    if (status) {
-
-        status.textContent =
-            "Starting synchronization...";
-
-    }
-
-
     let totalDownloaded = 0;
 
     let expectedTotal = null;
@@ -653,8 +650,12 @@ async function downloadOfflineData() {
         // VERIFY DEVICE AUTHORIZATION
         // -----------------------------------------
 
-        status.textContent =
-            "Checking device authorization...";
+        if (status) {
+
+            status.textContent =
+                "Checking device authorization...";
+
+        }
 
         await checkDeviceAuthorization();
 
@@ -663,8 +664,12 @@ async function downloadOfflineData() {
         // CONNECT TO SUPABASE
         // -----------------------------------------
 
-        status.textContent =
-            "Connecting to Supabase...";
+        if (status) {
+
+            status.textContent =
+                "Connecting to Supabase...";
+
+        }
 
 
         let offset = 0;
