@@ -12,7 +12,7 @@ const SUPABASE_URL =
     "https://zswoqjzlmudgjbwiczgd.supabase.co";
 
 const SUPABASE_KEY =
-    "PASTE_YOUR_ANON_JWT_KEY_HERE";
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inpzd29xanpsbXVkZ2pid2ljemdkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkzMDY5MzcsImV4cCI6MjEwNDg4MjkzN30.bT28_Y1RuEfkdhmN_kmA5ZXi_a9i-fKkT1iOYglhLUk";
 
 
 // =====================================================
