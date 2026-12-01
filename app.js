@@ -12,9 +12,7 @@ const SUPABASE_URL =
     "https://ibmwrbpucbbflnxopfwm.supabase.co";
 
 const SUPABASE_KEY =
-    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXMiLCJyZWYiOiJpYm13cmJwdWN iYmJmbG54b3Bmd20iLCJyb2xlIjoiYW5vbiIsImlhdCI6MTc4MjY2NzM2OCwiZXhwIjoyMDk4MjQzMzY4fQ.hAf6u1Vb8Z45jC2kCLHI3pZvDk2GMNBWY6mfwcCbUts";
-
-
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXAiLCJyZWYiOiJpYm13cmJwdWN iYmJmbG54b3Bmd20iLCJyb2xlIjoiYW5vbiIsImlhdCI6MTc4MjY2NzM2OCwiZXhwIjoyMDk4MjQzMzY4fQ.hAf6u1Vb8Z45jC2kCLHI3pZvDk2GMNBWY6mfwcCbUts";
 // =====================================================
 // 2. DATABASE CONFIGURATION
 // =====================================================
@@ -106,8 +104,18 @@ async function checkDeviceAuthorization() {
 
     if (!response.ok) {
 
-        throw new Error("Authorization request failed.");
-    }
+    const errorText = await response.text();
+
+    console.error(
+        "Supabase Authorization Error:",
+        response.status,
+        errorText
+    );
+
+    throw new Error(
+        `Authorization failed (${response.status}): ${errorText}`
+    );
+}
 
     const data = await response.json();
 
